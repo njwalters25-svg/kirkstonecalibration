@@ -898,8 +898,10 @@ function openJobSheet(id) {
   renderJobSheets(currentJobs);
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  document.querySelector('[data-tab="jobsPanel"]')?.classList.add('active');
-  document.getElementById('jobsPanel')?.classList.add('active');
+  const panelId = getJobById(id)?.status === 'completed' && document.getElementById('jobArchivePanel')
+    ? 'jobArchivePanel' : 'jobsPanel';
+  document.querySelector(`[data-tab="${panelId}"]`)?.classList.add('active');
+  document.getElementById(panelId)?.classList.add('active');
   setTimeout(() => {
     document.getElementById(`job-card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, 0);
@@ -1102,6 +1104,28 @@ function exportJobSheetCsv(jobId) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+async function setQuoteArchived(id, archived, button) {
+  const quote = currentQuotes.find(item => item.id === id);
+  if (!quote) return;
+
+  button.disabled = true;
+  try {
+    if (isLocalPreviewMode) {
+      StorageManager.updateQuote({ ...quote, manuallyArchived: archived });
+    } else {
+      await getQuotesRef().doc(id).update({ manuallyArchived: archived });
+    }
+    quote.manuallyArchived = archived;
+    renderQuoteHistory(currentQuotes, currentSettings);
+    showToast(archived ? 'Quote moved to Quote Archive.' : 'Quote restored to Saved Quotes.');
+  } catch (error) {
+    console.error('Could not update quote archive', error);
+    showToast('Could not update the Quote Archive. Please try again.');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function deleteQuote(id) {

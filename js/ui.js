@@ -989,24 +989,32 @@ function renderQuoteHistory(quotes, settings) {
   const container = document.getElementById('quoteHistory');
   if (!container) return;
 
-  if (quotes.length === 0) {
-    container.innerHTML = '<p class="empty-state">No saved quotes yet.</p>';
-    return;
+  const jobs = typeof currentJobs === 'undefined' ? [] : currentJobs;
+  const jobsByQuote = new Map();
+  const automaticallyArchived = new Set();
+  for (const job of jobs) {
+    if (!job.quoteId) continue;
+    if (!jobsByQuote.has(job.quoteId)) jobsByQuote.set(job.quoteId, job);
+    if (job.status === 'completed' && job.archiveLinkedQuote) automaticallyArchived.add(job.quoteId);
   }
 
-  container.innerHTML = quotes.map(q => {
+  const liveCards = [];
+  const archivedCards = [];
+  for (const q of quotes) {
+    const automatic = automaticallyArchived.has(q.id);
+    const archived = automatic || q.manuallyArchived === true;
     // Recalculate the full result to show the complete summary
     const quoteSettings = typeof getSettingsForQuote === 'function'
       ? getSettingsForQuote(q, settings)
       : settings;
     const result = calculateQuote(q, quoteSettings);
     const refCode = buildRefCode(q.refPrefix, q.refNumber, true);
-    const linkedJob = typeof currentJobs !== 'undefined'
-      ? currentJobs.find(job => job.quoteId === q.id)
-      : null;
+    const linkedJob = jobsByQuote.get(q.id);
     const hasJobSheet = Boolean(linkedJob);
+    const quoteId = escapeJsString(q.id);
+    const archiveAction = archived ? 'Restore quote' : 'Archive quote';
 
-    return `
+    const card = `
     <div class="history-card ${hasJobSheet ? 'history-card-job-created' : ''}" data-id="${escapeHtml(q.id)}">
       <div class="history-header">
         <strong>${escapeHtml(q.customerName || 'Unnamed')}</strong>
@@ -1033,9 +1041,17 @@ function renderQuoteHistory(quotes, settings) {
           ? `<button class="btn-small btn-quote" onclick="openJobSheet('${escapeJsString(linkedJob.id)}')">Open Job Sheet</button>`
           : `<button class="btn-small btn-quote" onclick="createJobSheetFromQuote('${escapeJsString(q.id)}')">Create Job Sheet</button>`}
         <button class="btn-small btn-quote" onclick="openCustomerQuoteFromHistory('${escapeJsString(q.id)}')">Customer Quote</button>
+        ${automatic ? '' : `<button type="button" class="btn-small" onclick="setQuoteArchived('${quoteId}', ${!archived}, this)">${archiveAction}</button>`}
         <button class="btn-small btn-delete" onclick="deleteQuote('${escapeJsString(q.id)}')">Delete</button>
       </div>
     </div>`;
-  }).join('');
+    (archived ? archivedCards : liveCards).push(card);
+  }
+
+  const archive = document.getElementById('archivedQuotes');
+  const heading = document.getElementById('quoteArchiveHeading');
+  container.innerHTML = liveCards.join('') || '<p class="empty-state">No active quotes.</p>';
+  if (heading) heading.textContent = `Quote Archive (${archivedCards.length})`;
+  if (archive) archive.innerHTML = archivedCards.join('') || '<p class="empty-state">No archived quotes yet.</p>';
 }
 

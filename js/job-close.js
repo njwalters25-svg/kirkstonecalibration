@@ -22,11 +22,11 @@
   }
 
   async function persistJob(job) {
-    if (typeof StorageManager !== 'undefined' && typeof StorageManager.saveJob === 'function') {
-      StorageManager.saveJob(job);
-    }
     if (typeof saveJobToFirestore === 'function' && !(typeof isLocalPreviewMode !== 'undefined' && isLocalPreviewMode)) {
       await saveJobToFirestore(job);
+    }
+    if (typeof StorageManager !== 'undefined' && typeof StorageManager.saveJob === 'function') {
+      StorageManager.saveJob(job);
     }
   }
 
@@ -42,13 +42,21 @@
     }
 
     try {
-      if(typeof KirkstonePlanning!=='undefined' && !job.invoiceSpreadsheetLocked){
-        const pay=KirkstonePlanning.shelleyDayPay(job);if(pay.applies)job.shelleyDayPaySnapshot={...pay};
+      const now = new Date().toISOString();
+      const completed = {
+        ...job,
+        status: 'completed',
+        completedAt: job.completedAt || now,
+        updatedAt: now,
+        archiveLinkedQuote: Boolean(job.quoteId),
+      };
+      if (typeof KirkstonePlanning !== 'undefined' && !job.invoiceSpreadsheetLocked) {
+        const pay = KirkstonePlanning.shelleyDayPay(job);
+        if (pay.applies) completed.shelleyDayPaySnapshot = { ...pay };
       }
-      job.status = 'completed';
-      job.completedAt = job.completedAt || new Date().toISOString();
-      job.updatedAt = new Date().toISOString();
-      await persistJob(job);
+      await persistJob(completed);
+      Object.assign(job, completed);
+      renderQuoteHistory(currentQuotes, currentSettings);
 
       if (typeof expandedJobIds !== 'undefined' && expandedJobIds?.delete) expandedJobIds.delete(jobId);
       if (typeof renderJobSheets === 'function') renderJobSheets(currentJobs);
@@ -78,11 +86,11 @@
     }
 
     try {
-      job.status = 'active';
-      if(!job.invoiceSpreadsheetLocked)delete job.shelleyDayPaySnapshot;
-      job.completedAt = null;
-      job.updatedAt = new Date().toISOString();
-      await persistJob(job);
+      const restored = { ...job, status: 'active', completedAt: null, updatedAt: new Date().toISOString() };
+      if (!restored.invoiceSpreadsheetLocked) restored.shelleyDayPaySnapshot = null;
+      await persistJob(restored);
+      Object.assign(job, restored);
+      renderQuoteHistory(currentQuotes, currentSettings);
 
       if (typeof renderJobSheets === 'function') renderJobSheets(currentJobs);
       if (typeof renderInvoiceSpreadsheet === 'function') renderInvoiceSpreadsheet();
