@@ -68,7 +68,21 @@
       </div>
       <div class="settings-actions"><button id="saveSettings" class="btn btn-primary">Save Settings</button><button id="setDefaultSettings" class="btn btn-secondary">Set as Default</button><button id="resetSettings" class="btn btn-danger">Reset to Defaults</button></div>
     </section>
-    <section id="historyPanel" class="tab-panel"><div class="card"><h2>Saved Quotes</h2><div id="quoteHistory"></div>
+    <section id="historyPanel" class="tab-panel"><div class="card"><h2>Saved Quotes</h2>
+      <details id="sharedTripPlanner">
+        <summary>Plan shared trip</summary>
+        <form>
+          <p class="field-hint">Compare two saved quotes on one trip. Select them in visit order.</p>
+          <div class="form-row">
+            <label class="form-group">First visit<select name="first" required></select></label>
+            <label class="form-group">Second visit<select name="second" required></select></label>
+          </div>
+          <div data-trip-inputs hidden></div>
+          <p data-trip-status role="status"></p>
+          <div data-trip-results aria-live="polite"></div>
+        </form>
+      </details>
+      <div id="quoteHistory"></div>
       <details class="card"><summary id="quoteArchiveHeading">Quote Archive</summary><div id="archivedQuotes"></div></details>
     </div></section>
     <section id="jobsPanel" class="tab-panel"><div class="card"><h2>Job Sheets</h2><div id="jobSheets"></div></div></section>
@@ -84,5 +98,6 @@
   <script src="js/outlook-calendar.js?v=20261016-8"></script>
   <script src="js/job-calendar.js?v=20261016-8"></script>
   <script src="js/invoice-reissue.js?v=20261117-reissue-1"></script>
+  <script src="js/shared-trip.js?v=20261204-1"></script>
 </body>
 </html>
