@@ -53,7 +53,7 @@
   }
 
   window.generateCustomerQuoteWindow = function (result, input, quoteSettings) {
-    if (!result?.repairMode) {
+    if (!result?.repairLines?.length) {
       return originalGenerateCustomerQuoteWindow(result, input, quoteSettings);
     }
 

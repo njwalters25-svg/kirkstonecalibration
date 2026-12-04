@@ -104,11 +104,11 @@
   document.head.appendChild(pricingScript);
 
   const repairScript = document.createElement('script');
-  repairScript.src = 'js/repair-quote.js?v=20260828-2';
+  repairScript.src = 'js/repair-quote.js?v=20261204-mixed';
   repairScript.async = false;
   repairScript.onload = () => {
     const repairCustomerQuoteScript = document.createElement('script');
-    repairCustomerQuoteScript.src = 'js/repair-customer-quote.js?v=20260907-1';
+    repairCustomerQuoteScript.src = 'js/repair-customer-quote.js?v=20261204-mixed';
     repairCustomerQuoteScript.async = false;
     document.head.appendChild(repairCustomerQuoteScript);
   };

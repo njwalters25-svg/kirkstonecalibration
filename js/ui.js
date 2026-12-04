@@ -112,8 +112,7 @@ function renderPipetteLines(lines, settings) {
   `).join('');
 }
 
-function collectPipetteLinesFromForm() {
-  const lineEls = document.querySelectorAll('#pipetteLines .pipette-line');
+function collectPipetteLinesFromForm(lineEls = document.querySelectorAll('#pipetteLines .pipette-line')) {
   return Array.from(lineEls).map(el => ({
     serviceLevelId: el.querySelector('.pl-serviceLevel').value,
     singleChannelCount: parseInt(el.querySelector('.pl-single').value) || 0,
@@ -173,6 +172,22 @@ function collectQuoteInputFromForm() {
 
 // --- Quote summary ---
 
+function renderQuotedRepairSummary(result) {
+  if (!result.repairLines?.length) return '';
+  const rows = result.repairLines.map(line =>
+    `<div class="summary-row"><span>${escapeHtml(line.description)}</span><span>${formatCurrency(line.price)}</span></div>`);
+  return rows.join('') +
+    `<div class="summary-row subtotal"><span>Repairs</span><span>${formatCurrency(result.repairTotal)}</span></div>`;
+}
+
+function formatQuotedWorkCount(result) {
+  const count = result.repairLines?.length || 0;
+  return [
+    (!count || result.totalPipettes > 0) ? `${result.totalPipettes} pipette${result.totalPipettes === 1 ? '' : 's'}` : '',
+    count ? `${count} repair item${count === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 function renderQuoteSummary(result) {
   const container = document.getElementById('quoteSummary');
   const profitClass = getProfitClass(result.profitMarginPercent);
@@ -197,11 +212,12 @@ function renderQuoteSummary(result) {
   container.innerHTML = `
     <div class="summary-section">
       <h3>Revenue Breakdown</h3>
-      ${lineRows || `<div class="summary-row"><span>No pipettes entered</span><span>${formatCurrency(0)}</span></div>`}
-      <div class="summary-row subtotal">
+      ${lineRows || (result.repairMode ? '' : `<div class="summary-row"><span>No pipettes entered</span><span>${formatCurrency(0)}</span></div>`)}
+      ${result.repairMode ? '' : `<div class="summary-row subtotal">
         <span>All pipettes</span>
-        <span>${formatCurrency(result.pipetteChargesTotal)}</span>
-      </div>
+        <span>${formatCurrency(result.pipetteChargesTotal - (result.repairTotal || 0))}</span>
+      </div>`}
+      ${renderQuotedRepairSummary(result)}
       ${result.travelCharge > 0 ? `
       <div class="summary-row">
         <span>Travel charge (${result.totalTripMiles} mi total)</span>
@@ -351,7 +367,7 @@ function renderQuoteSummary(result) {
       <div class="profit-amount">${formatCurrency(result.profitAmount)}</div>
       <div class="profit-margin">${formatPercent(result.profitMarginPercent)} margin</div>
       <div class="profit-estimate">${formatCurrency(result.profitPerDay)} profit per day</div>
-      <div class="profit-pipettes">${result.totalPipettes} pipette${result.totalPipettes !== 1 ? 's' : ''} total</div>
+      <div class="profit-pipettes">${formatQuotedWorkCount(result)}</div>
     </div>
 
     ${result.notes ? `
@@ -1028,7 +1044,7 @@ function renderQuoteHistory(quotes, settings) {
         <div class="history-summary-content"></div>
       </div>
       <div class="history-details">
-        <span>${result.totalPipettes} pipettes</span>
+        <span>${formatQuotedWorkCount(result)}</span>
         <span>${result.timePlan.totalDays} day${result.timePlan.totalDays !== 1 ? 's' : ''}</span>
         <span class="history-total">${formatCurrency(result.totalQuotePrice)}</span>
         <span class="${getProfitClass(result.profitMarginPercent)}">${formatPercent(result.profitMarginPercent)} (${formatCurrency(result.profitAmount)})</span>

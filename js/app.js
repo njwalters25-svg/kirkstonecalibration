@@ -1169,7 +1169,8 @@ function toggleQuoteDetail(id) {
       <div class="summary-section">
         <h3>Revenue</h3>
         ${lineRows}
-        <div class="summary-row subtotal"><span>All pipettes</span><span>${formatCurrency(result.pipetteChargesTotal)}</span></div>
+        ${result.repairMode ? '' : `<div class="summary-row subtotal"><span>All pipettes</span><span>${formatCurrency(result.pipetteChargesTotal - (result.repairTotal || 0))}</span></div>`}
+        ${renderQuotedRepairSummary(result)}
         ${result.travelCharge > 0 ? `<div class="summary-row"><span>Travel</span><span>${formatCurrency(result.travelCharge)}</span></div>` : ''}
         ${result.accommodationCharge > 0 ? `<div class="summary-row"><span>Accommodation</span><span>${formatCurrency(result.accommodationCharge)}</span></div>` : ''}
         ${result.londonPremium > 0 ? `<div class="summary-row premium"><span>London premium</span><span>+${formatCurrency(result.londonPremium)}</span></div>` : ''}
