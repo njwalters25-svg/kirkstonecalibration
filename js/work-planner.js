@@ -45,7 +45,32 @@ window.KirkstoneWork = (() => {
     return safe;
   }
   const field=(job,name,label,type,value,extra='')=>'<label>'+label+'<input data-plan-field="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
-  function controls(job){
+  function nonnegativeExpense(value){
+    const number=Number(value);return Number.isFinite(number)?Math.max(0,number):0;
+  }
+  // Job food already includes the quote's Shelley allowance. Replace that
+  // allocation when entering her actual food, keeping the owner's food intact.
+  function shelleyFoodAllocation(job){
+    if(job.shelleyFoodIncluded != null)return nonnegativeExpense(job.shelleyFoodIncluded);
+    return Math.min(nonnegativeExpense(job.costs?.food),nonnegativeExpense(job.quoteSnapshot?.shelleyFoodCost));
+  }
+  function updateShelleyExpense(job,key,value){
+    if(!['mileageMiles','food'].includes(key))return;
+    const amount=nonnegativeExpense(value);
+    if(key==='food'){
+      const previous=shelleyFoodAllocation(job);
+      job.costs={...job.costs,food:Math.round((Math.max(0,nonnegativeExpense(job.costs?.food)-previous)+amount)*100)/100};
+      job.shelleyFoodIncluded=amount;
+    }
+    job.employeeExpenses={...job.employeeExpenses,[key]:amount};
+  }
+  function expenseEditor(job){
+    return '<div><strong>Shelley — mileage and food</strong><div class="planner-fields">'
+      +'<label>Mileage (miles)<input data-shelley-expense="mileageMiles" type="number" min="0" step="0.1" value="'+nonnegativeExpense(job.employeeExpenses?.mileageMiles)+'"></label>'
+      +'<label>Food (£)<input data-shelley-expense="food" type="number" min="0" step="0.01" value="'+nonnegativeExpense(job.employeeExpenses?.food ?? shelleyFoodAllocation(job))+'"></label></div>'
+      +'<p class="field-hint">Enter Shelley’s actual expenses and save the job sheet. Mileage is charged to job costs at 55p per mile. Her food is included in the job food total.</p></div>';
+  }
+  function controls(job,editableExpenses=false){
     return '<div class="planning-controls">'+(window.renderShelleyJoiningDates?renderShelleyJoiningDates(job):'')+'<div class="planner-fields"><label>Assigned to<select data-plan-field="assignedPerson">'
       +'<option value="owner" '+(P.person(job)==='owner'?'selected':'')+'>Dan</option><option value="shelley" '+(P.person(job)==='shelley'?'selected':'')+'>Shelley</option></select></label>'
       +'<label>Also working on this job<select data-plan-field="secondPersonKind"><option value="none" '+(!P.hasSecondPerson(job)?'selected':'')+'>No additional worker</option>'+workerOptions(P.person(job),P.hasSecondPerson(job)?P.secondWorker(job):'none')+'</select></label>'
@@ -57,7 +82,7 @@ window.KirkstoneWork = (() => {
       +'<label>Calendar status<select data-plan-field="scheduleStatus"><option value="booked">Booked</option><option value="provisional" '+(job.scheduleStatus==='provisional'?'selected':'')+'>Provisional</option></select></label></div>'
       +'<label class="work-note">Instructions visible to Shelley<textarea data-plan-field="employeeInstructions" rows="3">'+esc(job.employeeInstructions || '')+'</textarea></label>'
       +'<p><strong>Shelley — work carried out</strong><br>'+esc(job.employeeWorkCarriedOut || '').replace(/\n/g,'<br>')+'</p>'
-      +'<div><strong>Shelley — reported expenses</strong><p>'+Object.entries({mileageMiles:'Mileage (miles)',hotel:'Hotel (£)',food:'Meals (£)',travel:'Other travel / parking (£)',other:'Other expenses (£)'}).map(([key,label])=>esc(label)+': '+esc(job.employeeExpenses?.[key] ?? 0)).join(' · ')+'</p><p class="field-hint">Shelley mileage at 55p per mile: '+formatCurrency(calculateJobSheet(job).employeeMileageCost || 0)+'. Included automatically in job costs. Other reported expenses remain separate for review.</p></div>'
+      +(editableExpenses ? expenseEditor(job) : '<div><strong>Shelley — reported expenses</strong><p>'+Object.entries({mileageMiles:'Mileage (miles)',hotel:'Hotel (£)',food:'Meals (£)',travel:'Other travel / parking (£)',other:'Other expenses (£)'}).map(([key,label])=>esc(label)+': '+esc(job.employeeExpenses?.[key] ?? 0)).join(' · ')+'</p><p class="field-hint">Shelley mileage at 55p per mile: '+formatCurrency(calculateJobSheet(job).employeeMileageCost || 0)+'. Included automatically in job costs. Other reported expenses remain separate for review.</p></div>')
       +'<p><strong>Shelley — work notes</strong><br>'+esc(job.employeeNotes || '').replace(/\n/g,'<br>')+'</p>'
       +(P.participants(job).includes('shelley')?field(job,'shelleyPaidDays','Shelley paid work days (blank = automatic)','number',job.shelleyPaidDays ?? '', 'min="0" step="0.5"')+'<p>Shelley pay: '+esc(calculateJobSheet(job).employeePaidDays || 0)+' days × £126.96 = '+formatCurrency(calculateJobSheet(job).employeeDayPayCost || 0)+'. Automatic days use joining dates, then available days, then dated daily work entries. Save Job Sheet after changes.</p>':'')
       +'<p class="field-hint">Save the Job Sheet to keep assignment, travel and calendar changes.</p>'
@@ -101,7 +126,7 @@ window.KirkstoneWork = (() => {
       const job=getJobById(node.dataset.id);if(!job)continue;
       if(P.person(job)==='shelley'&&!ownerViews.has(job.id)){node.replaceWith(card(job));continue;}
       const editor=node.querySelector('.job-editor');if(!editor||editor.querySelector('.planning-controls'))continue;
-      const block=document.createElement('div');block.className='planning-controls-holder';block.innerHTML=controls(job);
+      const block=document.createElement('div');block.className='planning-controls-holder';block.innerHTML=controls(job,true);
       if(P.person(job)==='shelley')block.insertAdjacentHTML('afterbegin','<button class="btn-small" data-work-action="finance">Back to work sheet</button>');
       editor.insertBefore(block,editor.firstChild);
     }
@@ -225,7 +250,8 @@ window.KirkstoneWork = (() => {
     document.getElementById('quoteTravelOrigin').addEventListener('change',()=>{quoteOriginExplicit=true;autoSaveForm();});
     document.addEventListener('change',event=>{
       const root=event.target.closest('[data-id]');if(!root)return;const job=getJobById(root.dataset.id);if(!job)return;
-      if(event.target.dataset.planField)change(job,event.target.dataset.planField,event.target.value);
+      if(event.target.dataset.shelleyExpense){updateShelleyExpense(job,event.target.dataset.shelleyExpense,event.target.value);}
+      else if(event.target.dataset.planField)change(job,event.target.dataset.planField,event.target.value);
       else if(event.target.dataset.workCost){const key=event.target.dataset.workCost;if(!(key in costNames))return;
         job.costs=job.costs || {};job.costs[key]=Math.max(0,Number(event.target.value)||0);renderJobSheets(currentJobs);}
       else if(event.target.dataset.workPart)updateJobPart(job.id,event.target.dataset.partId,event.target.dataset.workPart,event.target.value);
