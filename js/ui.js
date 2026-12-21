@@ -766,7 +766,7 @@ function calculateJobSheet(job) {
 // Owner drawings are a cash allocation, not a direct job expense.
 function calculateJobWageAllocation(job, calc) {
   const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
-  const pensionReserve = round(Math.max(calc.profit, 0) * 0.07);
+  const pensionReserve = round(calc.pensionReserve ?? (Math.max(calc.profit, 0) * 0.07));
   const balance = round(calc.profit - calc.taxAt40 - pensionReserve);
   const available = Math.max(0, balance);
   let intended = null;
