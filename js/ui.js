@@ -763,6 +763,64 @@ function calculateJobSheet(job) {
   };
 }
 
+// Owner drawings are a cash allocation, not a direct job expense.
+function calculateJobWageAllocation(job, calc) {
+  const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
+  const pensionReserve = round(Math.max(calc.profit, 0) * 0.07);
+  const balance = round(calc.profit - calc.taxAt40 - pensionReserve);
+  const available = Math.max(0, balance);
+  let intended = null;
+  if (typeof KirkstonePlanning !== 'undefined' && !KirkstonePlanning.participants(job).includes('owner')) {
+    intended = 0;
+  } else if (job.wageAllocationSnapshot) {
+    const {labour, travel} = job.wageAllocationSnapshot;
+    if ([labour, travel].every(value => value != null && Number.isFinite(Number(value)) && Number(value) >= 0)) {
+      intended = round(Number(labour) + Number(travel));
+    }
+  } else {
+    const quote = job.quoteSnapshot;
+    const settings = job.settingsSnapshot || quote?.settingsSnapshot;
+    if (quote && settings && typeof calculateQuote === 'function') {
+      try {
+        const result = calculateQuote(quote, settings);
+        const labour = result.costLabourCalibration, travel = result.costLabourTravel;
+        if ([labour, travel].every(value => Number.isFinite(value) && value >= 0)) intended = round(labour + travel);
+      } catch (error) {
+        console.warn('Unable to calculate owner wage target for job', job.id, error);
+      }
+    }
+  }
+  const affordable = intended == null ? null : round(Math.min(intended, available));
+  return {
+    pensionReserve, available, intended, affordable,
+    shortfall: intended == null ? null : round(intended - affordable),
+    retained: intended == null ? null : round(balance - affordable)
+  };
+}
+
+function renderJobWageAllocation(job, calc) {
+  const allocation = calculateJobWageAllocation(job, calc);
+  const money = value => value == null ? 'Not available' : formatCurrency(value);
+  const fields = [
+    ['Intended wages (from quote)', allocation.intended],
+    ['Pension reserve (7%)', allocation.pensionReserve],
+    ['Funds after tax and pension', allocation.available],
+    ['Wages to set aside', allocation.affordable],
+    ['Wage shortfall', allocation.shortfall],
+    ['Remaining business funds / loss', allocation.retained]
+  ];
+  return `
+    <div class="summary-section job-wage-section">
+      <h3>Dan — wage allocation</h3>
+      <div class="job-cost-grid">
+        ${fields.map(([label, value]) => `<div class="form-group"><label>${escapeHtml(label)}</label><strong>${money(value)}</strong></div>`).join('')}
+      </div>
+      ${allocation.shortfall > 0 ? '<p class="field-hint"><strong>Insufficient funds to cover your intended wages on this job.</strong></p>' : ''}
+      ${allocation.intended == null ? '<p class="field-hint">Original wage allowance unavailable; no wage allocation has been assumed.</p>' : ''}
+      <p class="field-hint">Based on current job revenue and direct costs, with the app’s 40% tax and 7% pension reserves. Fixed business overheads are not deducted here. This is a planning estimate only and does not change invoice profit or costs.</p>
+    </div>`;
+}
+
 function renderMiniTotals(title, totals) {
   return `
     <div class="job-mini-table">
@@ -825,6 +883,7 @@ function renderJobSheets(jobs) {
               <span>Per day <strong>${formatCurrency(calc.profitPerDay)}</strong></span>
             </div>
           </div>
+          ${renderJobWageAllocation(job, calc)}
           <div class="job-meta-grid">
           <div class="form-group">
             <label>PO number</label>
